@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- Turnigy LiPo 6S 1300 mAh. Origin at the centre of the mounting face. -->
+  <xacro:macro name="turnigy_1300" params="parent link joint xyz rpy *visual">
+    <joint name="${joint}" type="fixed">
+      <parent link="${parent}"/><child link="${link}"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+    <link name="${link}">
+      <inertial>
+        <origin xyz="-0.00161235 0 -0.01674383" rpy="0 0 0"/>
+        <mass value="0.19795108"/>
+        <inertia ixx="0.00004618" ixy="0" ixz="0" iyy="0.00010688" iyz="0" izz="0.00011601"/>
+      </inertial>
+      <xacro:insert_block name="visual"/>
+    </link>
+    <xacro:damping_factor link="${link}"/>
+  </xacro:macro>
+</robot>

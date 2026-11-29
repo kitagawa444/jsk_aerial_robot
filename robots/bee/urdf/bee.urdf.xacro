@@ -39,18 +39,20 @@
     ## link
     <link name="base_link">
       <inertial>
+        <!-- Battery-free base_module_art CAD, coordinate system 1, feet at rest.
+             Off-diagonal tensor entries are the negatives of SolidWorks products of inertia. -->
         <xacro:unless value="${separate_foot_inertia}">
-          <mass value="1.18844686"/>
-          <origin xyz="0.00167307 0.00029896 -0.00372872" rpy="0 0 0"/>
-          <inertia ixx="0.00354563" ixy="-0.00006477" ixz="-0.00005943"
-                   iyy="0.00368400" iyz="-0.00000043" izz="0.00454564"/>
+          <mass value="0.76622344"/>
+          <origin xyz="-0.00013610 0.00040670 0.00873486" rpy="0 0 0"/>
+          <inertia ixx="0.00287959" ixy="0.00001013" ixz="-0.00001466"
+                   iyy="0.00292474" iyz="0.00000247" izz="0.00411749"/>
         </xacro:unless>
         <xacro:if value="${separate_foot_inertia}">
-          <!-- CAD assembly minus the four 7 g sliding feet at zero compression. -->
-          <mass value="1.16044686"/>
-          <origin xyz="0.0017134388972 0.00030617349705 -0.00171260369115" rpy="0 0 0"/>
-          <inertia ixx="0.00328051291949" ixy="-0.00006475565701" ixz="-0.00005542124548"
-                   iyy="0.00341880521474" iyz="0.00000028632224" izz="0.00441821517851"/>
+          <!-- Subtract the four 7 g sliding feet at zero compression. -->
+          <mass value="0.73822344"/>
+          <origin xyz="-0.00014126212273 0.00042212568196 0.01237681436547" rpy="0 0 0"/>
+          <inertia ixx="0.00254672687840" ixy="0.00001012839136" ixz="-0.00001503979396"
+                   iyy="0.00259188114707" iyz="0.00000360491701" izz="0.00399014266382"/>
         </xacro:if>
       </inertial>
       <visual>

@@ -3,10 +3,14 @@
     xmlns:xacro="http://www.ros.org/wiki/xacro" name="bee" >
 
   <xacro:arg name="robot_id" default="1"/>
+  <xacro:arg name="battery" default="fullsend_5000"/>
   <xacro:arg name="livox" default="false"/>
 
   <xacro:include filename="$(find bee)/urdf/bee.urdf.xacro" />
   <xacro:include filename="$(find bee)/urdf/common.xacro" />
+
+  <xacro:include filename="$(find bee)/urdf/batteries.xacro"/>
+  <xacro:call macro="bee_battery_$(arg battery)"/>
 
   <xacro:bee_center_link child1="1" child2="2" child3="3" child4="4"/>
   <xacro:bee_thrust_link self="1" rotor_direction="1"/>

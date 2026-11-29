@@ -119,7 +119,7 @@ install(TARGETS rotor_tf_publisher interactive_marker_tf_broadcaster servo_bridg
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
-install(DIRECTORY launch script plugins
+install(DIRECTORY launch script plugins urdf
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}
   USE_SOURCE_PERMISSIONS
 )

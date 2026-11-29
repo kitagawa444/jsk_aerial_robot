@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find aerial_robot_model)/urdf/turnigy_1300.xacro"/>
+
+  <xacro:macro name="bee_turnigy" params="index xyz">
+    <xacro:turnigy_1300 parent="base_link" link="battery_${index}" joint="battery_${index}_joint"
+                        xyz="${xyz}" rpy="0 0 ${-pi/4}">
+      <visual><geometry><mesh filename="package://bee/urdf/mesh/turnigy_1300.dae"/></geometry></visual>
+    </xacro:turnigy_1300>
+  </xacro:macro>
+
+  <xacro:macro name="bee_battery_lipo_1300x2">
+    <!-- Mount face centres from the original Bee assembly. -->
+    <xacro:bee_turnigy index="1" xyz="0.019445082685 0.017323902315 -0.023"/>
+    <xacro:bee_turnigy index="2" xyz="-0.017324392315 -0.019445719685 -0.023"/>
+  </xacro:macro>
+
+  <xacro:macro name="bee_battery_fullsend_5000">
+    <!-- Midpoint of the two Turnigy mount faces. Part +Z points down on Bee. -->
+    <xacro:extra_module name="battery_1" parent="base_link" visible="1"
+                        model_url="package://bee/urdf/mesh/fullsend_5000.dae">
+      <origin xyz="0.001060345185 -0.001060908685 -0.023" rpy="${pi} 0 ${-pi/4}"/>
+      <inertial>
+        <origin xyz="0 0 0.0215" rpy="0 0 0"/>
+        <mass value="0.436"/>
+        <inertia ixx="0.00020711732" ixy="0" ixz="0" iyy="0.00026527493" iyz="0" izz="0.00033803158"/>
+      </inertial>
+    </xacro:extra_module>
+  </xacro:macro>
+
+  <xacro:macro name="bee_battery_none"/>
+</robot>

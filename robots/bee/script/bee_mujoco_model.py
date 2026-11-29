@@ -16,7 +16,7 @@ import rospkg
 import yaml
 
 
-CAD_FILES = ('base_link.dae', 'foot_ball.dae', 'livox_module.dae', 'rotor_module.dae', 'carbon_base.png', 'carbon_livox.jpg')
+CAD_FILES = ('base_link.dae', 'turnigy_1300.dae', 'fullsend_5000.dae', 'foot_ball.dae', 'livox_module.dae', 'rotor_module.dae', 'carbon_base.png', 'carbon_livox.jpg')
 
 
 def vehicle_colors(bee, robot_id):
@@ -74,7 +74,10 @@ def attach_foot_visuals(tree, feet):
         body.append(visual)
 
 
-def build_shared(bee, backend, output):
+BATTERIES = ('fullsend_5000', 'lipo_1300x2', 'none')
+
+
+def build_shared(bee, backend, output, battery):
     import trimesh
     # The upstream generator writes into its input package and clears its
     # mujoco directory. Give it a private build package, including scratch meshes.
@@ -88,6 +91,7 @@ def build_shared(bee, backend, output):
         config = yaml.safe_load((bee / 'config/mujoco/mujoco_model.yaml').read_text())['bee']
         (pkg / 'input.xacro').write_text(
             '<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="bee">'
+            f'<xacro:arg name="battery" default="{battery}"/>'
             '<xacro:arg name="livox" default="true"/>'
             f'<xacro:include filename="$(find bee)/{config["input"][0]}"/></robot>')
         config.update(input=['input.xacro'], filename=['bee'])
@@ -114,18 +118,22 @@ def build_shared(bee, backend, output):
         shutil.copytree(build, output)
 
 
-def robot_model(bee, backend, robot_id=1, livox=False, regenerate=False, force_test_wall=False):
+def robot_model(bee, backend, robot_id=1, livox=False, regenerate=False, force_test_wall=False,
+                battery='fullsend_5000'):
+    if battery not in BATTERIES:
+        raise ValueError(f'Unknown Bee battery {battery!r}. Choose from {BATTERIES}')
     bee, backend = Path(bee), Path(backend)
     inputs = [Path(__file__), bee / 'robots/bee.urdf.xacro', bee / 'robots/bee_sim.urdf.xacro',
               bee / 'config/mujoco/mujoco_model.yaml', bee / 'config/contact_point.yaml',
               backend / 'scripts/mujoco_model_generator.py', backend / 'scripts/convert.py',
               backend / 'config/world.xml']
+    inputs.append(Path(rospkg.RosPack().get_path('aerial_robot_model')) / 'urdf/turnigy_1300.xacro')
     inputs += sorted((bee / 'urdf').glob('*.xacro'))
     inputs += [bee / 'urdf/mesh' / name for name in (*CAD_FILES, 'body_trim.stl', 'propeller.stl')]
     signature = [(str(p.resolve()), p.stat().st_mtime_ns, p.stat().st_size) for p in inputs]
     cache = Path(rospkg.get_ros_home()) / 'bee_models'
     cache.mkdir(parents=True, exist_ok=True)
-    shared = cache / hashlib.sha256(repr(signature).encode()).hexdigest()[:20]
+    shared = cache / hashlib.sha256(repr((signature, battery)).encode()).hexdigest()[:20]
     if regenerate:
         shared = cache / (shared.name + '-' + uuid.uuid4().hex)
     with (cache / '.lock').open('a') as lock:
@@ -133,7 +141,7 @@ def robot_model(bee, backend, robot_id=1, livox=False, regenerate=False, force_t
         if not shared.is_dir():
             with tempfile.TemporaryDirectory(dir=cache) as stage:
                 generated = Path(stage) / 'model'
-                build_shared(bee, backend, generated)
+                build_shared(bee, backend, generated, battery)
                 generated.rename(shared)
         colors = vehicle_colors(bee, robot_id)
         color_key = hashlib.sha256('|'.join(colors.values()).encode()).hexdigest()[:10]
@@ -162,8 +170,9 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser()
     cli.add_argument('robot_id', type=int)
     cli.add_argument('livox', type=lambda s: s.lower() in ('true', '1'))
+    cli.add_argument('--battery', choices=BATTERIES, default='fullsend_5000')
     cli.add_argument('--force-test-wall', action='store_true')
     args = cli.parse_args()
     packages = rospkg.RosPack()
     print(robot_model(packages.get_path('bee'), packages.get_path('mujoco_ros_control'),
-                      args.robot_id, args.livox, force_test_wall=args.force_test_wall), end='')
+                      args.robot_id, args.livox, battery=args.battery, force_test_wall=args.force_test_wall), end='')
