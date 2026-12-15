@@ -13,7 +13,10 @@
 
 #ifdef SIMULATION
 #include <sensor_msgs/JointState.h>
-AttitudeController::AttitudeController(): DELTA_T(0), prev_time_(-1), sim_voltage_(0)
+// The initial reset runs with zero motors. Simulation can publish joint
+// targets after learning the count, before the first control update.
+AttitudeController::AttitudeController():
+  DELTA_T(0), prev_time_(-1), sim_voltage_(0), target_gimbal_angles_{}, prev_gimbal_angles_{}
 {
 }
 
@@ -1200,7 +1203,7 @@ void AttitudeController::pwmConversion()
           gimbal_control_msg.position.push_back(target_gimbal_angles_[2*i]);
           gimbal_control_msg.position.push_back(target_gimbal_angles_[2*i+1]);
         }
-        gimbal_control_pub_.publish(gimbal_control_msg);
+        if (!gimbal_control_msg.position.empty()) gimbal_control_pub_.publish(gimbal_control_msg);
         break;
       }
     case 1:
@@ -1210,7 +1213,7 @@ void AttitudeController::pwmConversion()
         for(int i = 0; i < motor_number_ / (rotor_coef_); i++){
           gimbal_control_msg.position.push_back(target_gimbal_angles_[i]);
         }
-        gimbal_control_pub_.publish(gimbal_control_msg);
+        if (!gimbal_control_msg.position.empty()) gimbal_control_pub_.publish(gimbal_control_msg);
         break;
       }
     default:
