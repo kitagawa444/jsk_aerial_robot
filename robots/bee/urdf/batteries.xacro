@@ -1,6 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:include filename="$(find aerial_robot_model)/urdf/turnigy_1300.xacro"/>
+  <xacro:include filename="$(find bee)/urdf/sigp_1300.xacro"/>
 
   <xacro:macro name="bee_turnigy" params="index xyz">
     <xacro:turnigy_1300 parent="base_link" link="battery_${index}" joint="battery_${index}_joint"
@@ -15,17 +16,68 @@
     <xacro:bee_turnigy index="2" xyz="-0.017324392315 -0.019445719685 -0.023"/>
   </xacro:macro>
 
-  <xacro:macro name="bee_battery_fullsend_5000">
-    <!-- Midpoint of the two Turnigy mount faces. Part +Z points down on Bee. -->
-    <xacro:extra_module name="battery_1" parent="base_link" visible="1"
+  <xacro:macro name="bee_fullsend" params="index *placement">
+    <xacro:extra_module name="battery_${index}" parent="base_link" visible="1"
                         model_url="package://bee/urdf/mesh/fullsend_5000.dae">
-      <origin xyz="0.001060345185 -0.001060908685 -0.023" rpy="${pi} 0 ${-pi/4}"/>
+      <xacro:insert_block name="placement"/>
       <inertial>
         <origin xyz="0 0 0.0215" rpy="0 0 0"/>
         <mass value="0.436"/>
         <inertia ixx="0.00020711732" ixy="0" ixz="0" iyy="0.00026527493" iyz="0" izz="0.00033803158"/>
       </inertial>
     </xacro:extra_module>
+  </xacro:macro>
+
+  <xacro:macro name="bee_battery_fullsend_5000">
+    <!-- Midpoint of the two Turnigy mount faces. Part +Z points down on Bee. -->
+    <xacro:bee_fullsend index="1">
+      <origin xyz="0.001060345185 -0.001060908685 -0.023" rpy="${pi} 0 ${-pi/4}"/>
+    </xacro:bee_fullsend>
+  </xacro:macro>
+
+  <xacro:property name="mount_center_z" value="0.0685"/>
+  <xacro:property name="top_pack_z" value="${mount_center_z + 0.004}"/>
+  <xacro:macro name="bee_fullsend_with_top_mount">
+    <xacro:if value="$(arg livox)">
+      ${xacro.fatal('The top battery and Livox occupy the same mount. Disable Livox.')}
+    </xacro:if>
+    <xacro:bee_battery_fullsend_5000/>
+    <!-- Original MID360 mounting plate only (livox_module.dae, g17).
+         Estimated from the solid CAD volume (8.13522 cm^3) at 1.2 g/cm^3. -->
+    <joint name="top_mount_joint" type="fixed">
+      <parent link="base_link"/><child link="top_mount"/>
+      <origin xyz="0 0 ${mount_center_z}" rpy="0 0 0"/>
+    </joint>
+    <link name="top_mount">
+      <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <mass value="0.009762266"/>
+        <inertia ixx="0.000002519581" ixy="0" ixz="0" iyy="0.000006834425" iyz="0" izz="0.000009327984"/>
+      </inertial>
+      <visual>
+        <geometry><mesh filename="package://bee/urdf/mesh/top_mount.stl"/></geometry>
+        <material name="top_mount_color"><color rgba="${trim_rgba}"/></material>
+      </visual>
+    </link>
+    <gazebo reference="top_mount">
+      <visual><material><ambient>${trim_rgba}</ambient><diffuse>${trim_rgba}</diffuse></material></visual>
+    </gazebo>
+    <!-- Plate half-thickness 2 mm + 2 mm allowance for a mounting pad.
+         The four existing post tips reach Z=71.5 mm. Pack extends upward.
+         MuJoCo imports fixed-link inertia only for direct children of base_link. -->
+  </xacro:macro>
+
+  <xacro:macro name="bee_battery_fullsend_5000x2">
+    <xacro:bee_fullsend_with_top_mount/>
+    <xacro:bee_fullsend index="2">
+      <origin xyz="0 0 ${top_pack_z}" rpy="0 0 0"/>
+    </xacro:bee_fullsend>
+  </xacro:macro>
+
+  <xacro:macro name="bee_battery_fullsend_5000_top_1300">
+    <xacro:bee_fullsend_with_top_mount/>
+    <xacro:sigp_1300 parent="base_link" link="battery_2" joint="battery_2_joint"
+                     xyz="0 0 ${top_pack_z}" rpy="${pi} 0 0"/>
   </xacro:macro>
 
   <xacro:macro name="bee_battery_none"/>

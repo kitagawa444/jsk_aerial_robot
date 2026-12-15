@@ -12,6 +12,7 @@
     </visual>
   </xacro:macro>
   <xacro:property name="body_colors" value="${xacro.load_yaml('$(find bee)/config/body_colors.yaml')}"/>
+  <xacro:property name="trim_rgba" value="${body_colors.get(int('$(arg robot_id)'), body_colors['default'])}"/>
   <xacro:property name="propeller_colors" value="${body_colors['propeller']}"/>
   <xacro:property name="propeller_rgba" value="${propeller_colors.get(int('$(arg robot_id)'), propeller_colors['default'])}"/>
   <material name="propeller_color"><color rgba="${propeller_rgba}"/></material>
@@ -78,7 +79,6 @@
       </collision>
     </link>
 
-    <xacro:property name="trim_rgba" value="${body_colors.get(int('$(arg robot_id)'), body_colors['default'])}"/>
     <link name="body_trim">
       <visual>
         <geometry><mesh filename="package://bee/urdf/mesh/body_trim.stl"/></geometry>

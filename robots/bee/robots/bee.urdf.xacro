@@ -3,8 +3,8 @@
     xmlns:xacro="http://www.ros.org/wiki/xacro" name="bee" >
 
   <xacro:arg name="robot_id" default="1"/>
-  <xacro:arg name="battery" default="fullsend_5000"/>
   <xacro:arg name="livox" default="false"/>
+  <xacro:arg name="battery" default="${'fullsend_5000' if '$(arg livox)'.lower() in ('true', '1') else 'fullsend_5000x2'}"/>
 
   <xacro:include filename="$(find bee)/urdf/bee.urdf.xacro" />
   <xacro:include filename="$(find bee)/urdf/common.xacro" />

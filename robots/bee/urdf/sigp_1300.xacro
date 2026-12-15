@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- SIGP 1300 mAh. Share the Turnigy envelope and assume the same normalized
+       mass distribution about its CoM. The origin is on the mounting face. -->
+  <xacro:macro name="sigp_1300" params="parent link joint xyz rpy">
+    <xacro:property name="pack_mass" value="0.220"/>
+    <xacro:property name="inertia_scale" value="${pack_mass / 0.19795108}"/>
+    <joint name="${joint}" type="fixed">
+      <parent link="${parent}"/><child link="${link}"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+    <link name="${link}">
+      <inertial>
+        <origin xyz="-0.00161235 0 -0.01674383" rpy="0 0 0"/>
+        <mass value="${pack_mass}"/>
+        <inertia ixx="${0.00004618 * inertia_scale}" ixy="0" ixz="0"
+                 iyy="${0.00010688 * inertia_scale}" iyz="0" izz="${0.00011601 * inertia_scale}"/>
+      </inertial>
+      <visual><geometry><mesh filename="package://bee/urdf/mesh/turnigy_1300.dae"/></geometry></visual>
+    </link>
+    <xacro:damping_factor link="${link}"/>
+  </xacro:macro>
+</robot>

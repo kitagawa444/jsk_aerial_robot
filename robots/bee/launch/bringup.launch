@@ -25,8 +25,8 @@
   <arg name="force_test_wall_option" value="$(eval '--force-test-wall' if arg('force_test_wall') else '')"/>
   <arg name="lidar_sim" default="False" />
   <arg name="livox_enable" default="false"/>
-  <arg name="battery" default="fullsend_5000" doc="fullsend_5000, lipo_1300x2, or none"/>
   <arg name="livox" default="$(eval arg('livox_enable') or arg('lidar_sim'))"/>
+  <arg name="battery" default="$(eval 'fullsend_5000' if arg('livox') else 'fullsend_5000x2')" doc="fullsend_5000, fullsend_5000x2 and fullsend_5000_top_1300 (without Livox), lipo_1300x2, or none"/>
   <arg name="livox_model_option" default="$(eval 'enable_livox:=true' if arg('lidar_sim') else 'enable_livox:=false')" />
   <arg name="launch_mujoco_backend" default="True" />
   <arg name="launch_mujoco_controller" default="True" />

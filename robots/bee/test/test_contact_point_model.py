@@ -44,6 +44,63 @@ class ContactPointModelTest(unittest.TestCase):
         split = base_assembly(['simulation:=true', 'real_machine:=false'])
         np.testing.assert_allclose(split, assembled, rtol=0, atol=1e-10)
 
+    def test_top_pack_mount_and_body_colors(self):
+        for i in (1, 2, 3):
+            with self.subTest(robot_id=i):
+                graph = load('robots/bee/launch/bringup.launch',
+                             [f'robot_id:={i}', 'battery:=fullsend_5000_top_1300'])
+                robot = ET.fromstring(graph.params[f'/bee{i}/robot_description'].value)
+                self.assertIsNone(robot.find("link/visual[@name='livox_module']"))
+                mount = robot.find("link[@name='top_mount']")
+                trim = robot.find("link[@name='body_trim']")
+                self.assertEqual(mount.find('visual/material/color').get('rgba'),
+                                 trim.find('visual/material/color').get('rgba'))
+                for name, mass, z in [('battery_1', 0.436, -0.023),
+                                      ('top_mount', 0.009762266, 0.0685),
+                                      ('battery_2', 0.220, 0.0725)]:
+                    inertial = robot.find(f"link[@name='{name}']/inertial")
+                    self.assertAlmostEqual(float(inertial.find('mass').get('value')), mass)
+                    joint = robot.find(f"joint/child[@link='{name}']/..")
+                    self.assertEqual(joint.get('type'), 'fixed')
+                    self.assertEqual(joint.find('parent').get('link'), 'base_link')
+                    self.assertAlmostEqual(float(joint.find('origin').get('xyz').split()[2]), z)
+                rpy = robot.find("joint[@name='battery_2_joint']/origin").get('rpy')
+                np.testing.assert_allclose(np.fromstring(rpy, sep=' '), [np.pi, 0, 0])
+
+    def test_default_double_fullsend(self):
+        graph = load('robots/bee/launch/bringup.launch')
+        robot = ET.fromstring(graph.params['/bee1/robot_description'].value)
+        self.assertIsNone(robot.find("link/visual[@name='livox_module']"))
+        self.assertIsNotNone(robot.find("link[@name='top_mount']"))
+        packs = [link for link in robot.findall('link') if link.get('name').startswith('battery_')]
+        self.assertEqual(len(packs), 2)
+        for idx, expected_z in [(1, -0.0445), (2, 0.094)]:
+            link = robot.find(f"link[@name='battery_{idx}']")
+            self.assertTrue(link.find('visual/geometry/mesh').get('filename').endswith('/fullsend_5000.dae'))
+            self.assertEqual(float(link.find('inertial/mass').get('value')), 0.436)
+            joint = robot.find(f"joint/child[@link='battery_{idx}']/..")
+            self.assertEqual(joint.get('type'), 'fixed')
+            self.assertEqual(joint.find('parent').get('link'), 'base_link')
+            pose = joint.find('origin')
+            xyz = np.fromstring(pose.get('xyz'), sep=' ')
+            rotation = euler_matrix(*np.fromstring(pose.get('rpy'), sep=' '))[:3, :3]
+            center = np.fromstring(link.find('inertial/origin').get('xyz'), sep=' ')
+            self.assertAlmostEqual((xyz + rotation @ center)[2], expected_z)
+
+    def test_sigp_uses_turnigy_envelope_and_mass_scaled_inertia(self):
+        def pack(option, name):
+            graph = load('robots/bee/launch/bringup.launch', ['battery:=' + option])
+            robot = ET.fromstring(graph.params['/bee1/robot_description'].value)
+            return robot.find(f"link[@name='{name}']")
+
+        sigp = pack('fullsend_5000_top_1300', 'battery_2')
+        turnigy = pack('lipo_1300x2', 'battery_1')
+        for path in ('visual/geometry/mesh', 'inertial/origin'):
+            self.assertEqual(sigp.find(path).attrib, turnigy.find(path).attrib)
+        for axis, value in turnigy.find('inertial/inertia').attrib.items():
+            expected = float(value) * 0.220 / 0.19795108
+            self.assertAlmostEqual(float(sigp.find('inertial/inertia').get(axis)), expected, places=13)
+
     def test_battery_options_with_updated_body_inertia(self):
         # New battery-free CAD combined with the two mounted Turnigy packs.
         two_pack_com = np.array([-0.00011690607826, 0.00029512861462, -0.00778041002328])
@@ -54,7 +111,7 @@ class ContactPointModelTest(unittest.TestCase):
         def shift(c):
             return np.dot(c, c) * np.eye(3) - np.outer(c, c)
 
-        for args, count, pack_mass in [([], 1, 0.436), (['battery:=none'], 0, 0),
+        for args, count, pack_mass in [(['battery:=fullsend_5000'], 1, 0.436), (['battery:=none'], 0, 0),
                                        (['battery:=lipo_1300x2'], 2, 0.19795108)]:
             with self.subTest(args=args):
                 graph = load('robots/bee/launch/bringup.launch', args)
