@@ -12,12 +12,12 @@ observer_profiles:
 reference_tracking:
   thrust_limit: 32.0
   correction_reserve: 3.0
-  force_kp: [0.4, 0.4, 0.4]
+  force_kp: [0.09, 0.09, 0.09]
   force_ki: 0.1
-  force_integral_limit: 0.4
+  force_integral_limit: 0.2
   velocity_damping: 3.0
   force_filter_tau: 0.0
-  external_filter_tau: 0.2
+  external_filter_tau: 0.04
   observer_force_scale: 1.0
   calibration_duration: 2.0
   calibration_min_samples: 20
