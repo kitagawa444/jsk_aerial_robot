@@ -43,7 +43,7 @@ public:
     nh_->subscribe(adc_scale_sub_);
     hadc_ = hadc;
 
-    voltage_ = -1;
+    voltage_ = 0;
     is_adc_measure_ = is_adc_measure;
     ros_pub_last_time_ = HAL_GetTick();
 
@@ -55,7 +55,7 @@ public:
   void adcScaleCallback(const std_msgs::Float32& cmd_msg)
   {
     adc_scale_ = cmd_msg.data;
-    voltage_ = -1; // reset
+    voltage_ = 0; // reset
     FlashMemory::erase();
     FlashMemory::write();
     nh_->loginfo("overwrite adc scale");
@@ -77,9 +77,10 @@ public:
     else
       {
         voltage = TELE_VOLTAGE_SCALE * voltage;
+        if (voltage == 0) voltage_ = 0;
       }
 
-    if(voltage_ < 0) voltage_ = voltage;
+    if(voltage_ <= 0) voltage_ = voltage;
 
     /* filtering */
     if(voltage  > 0) voltage_ = 0.99 * voltage_  + 0.01 * voltage;

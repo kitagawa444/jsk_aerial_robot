@@ -225,6 +225,8 @@ private:
   int8_t pwm_conversion_mode_;
   std::vector<spinal::MotorInfo> motor_info_;
   uint8_t motor_ref_index_;
+  float min_voltage_ = 0;
+  float max_voltage_ratio_ = 0;
   float v_factor_;
   uint32_t voltage_update_last_time_;
   uint32_t control_term_pub_last_time_, control_feedback_state_pub_last_time_;

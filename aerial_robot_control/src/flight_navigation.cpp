@@ -114,25 +114,25 @@ void BaseNavigator::batteryCheckCallback(const std_msgs::Float32ConstPtr &msg)
   else if (average_voltage  > VOLTAGE_30P) percentage = (average_voltage - VOLTAGE_30P) / (VOLTAGE_40P - VOLTAGE_30P) * 10 + 30;
   else if (average_voltage  > VOLTAGE_20P) percentage = (average_voltage - VOLTAGE_20P) / (VOLTAGE_30P - VOLTAGE_20P) * 10 + 20;
   else if (average_voltage  > VOLTAGE_10P) percentage = (average_voltage - VOLTAGE_10P) / (VOLTAGE_20P - VOLTAGE_10P) * 10 + 10;
-  else percentage = (average_voltage - VOLTAGE_0P) / (VOLTAGE_10P - VOLTAGE_0P) * 10;
+  else percentage = (average_voltage - voltage_0p_) / (VOLTAGE_10P - voltage_0p_) * 10;
 
   if (percentage > 100) percentage = 100;
 
-  if(percentage < pre_battery_percentage_ - 10){
-    pre_battery_percentage_ = percentage - (int)percentage % 10 + 10; // e.g. percentage = 85% -> 90%
-    ROS_WARN_STREAM("Battery : " << int(pre_battery_percentage_) <<"%");
-  }
-  if(percentage < 0)
+  std::unique_lock<std::mutex> voltage_lock(voltage_mutex_);
+  if (percentage < 0)
     {
-      /* can remove this information */
-      ROS_WARN("no correct voltage information from spinal");
+      voltage_invalid_ = true;
+      voltage_lock.unlock();
+      ROS_WARN_THROTTLE(1, "no correct voltage information from spinal");
       return;
     }
+
+  voltage_invalid_ = false;
+  last_valid_voltage_time_ = ros::SteadyTime::now();
 
   if(percentage < low_voltage_thre_)
     {
       low_voltage_flag_  = true;
-      ROS_WARN_THROTTLE(1,"low voltage!");
     }
   else
     low_voltage_flag_  = false;
@@ -143,6 +143,16 @@ void BaseNavigator::batteryCheckCallback(const std_msgs::Float32ConstPtr &msg)
     }
   else
     high_voltage_flag_ = false;
+
+  const bool low = low_voltage_flag_;
+  voltage_lock.unlock();
+
+  if(percentage < pre_battery_percentage_ - 10){
+    pre_battery_percentage_ = percentage - (int)percentage % 10 + 10; // e.g. percentage = 85% -> 90%
+    ROS_WARN_STREAM("Battery : " << int(pre_battery_percentage_) <<"%");
+  }
+
+  if (low) ROS_WARN_THROTTLE(1,"low voltage!");
 
   if(power_info_pub_.getNumSubscribers() == 0) return;
 
@@ -666,8 +676,18 @@ void BaseNavigator::update()
           ROS_ERROR("Normal Landing: att control mode, because no joy control");
         }
 
+      std::unique_lock<std::mutex> voltage_lock(voltage_mutex_);
+      const bool timed_out = voltageTimedOut();
+      const bool low = low_voltage_flag_;
+      voltage_lock.unlock();
+      if (timed_out)
+        {
+          normal_land = true;
+          ROS_ERROR("Normal Landing: battery voltage timeout");
+        }
+
       /* low voltage flag */
-      if(low_voltage_flag_)
+      if(low)
         {
           normal_land = true;
           ROS_ERROR("Normal Landing: low battery");
@@ -712,13 +732,16 @@ void BaseNavigator::update()
     {
     case START_STATE:
       {
-        /* low voltage */
-        if(low_voltage_flag_)
+        std::unique_lock<std::mutex> voltage_lock(voltage_mutex_);
+        const bool blocked = low_voltage_flag_ || voltageUnavailable();
+        const bool high = high_voltage_flag_;
+        voltage_lock.unlock();
+        if (blocked)
           {
             setNaviState(ARM_OFF_STATE);
             break;
           }
-        if(high_voltage_flag_)
+        if(high)
           {
             setNaviState(ARM_OFF_STATE);
             ROS_ERROR("high voltage!");
@@ -883,7 +906,11 @@ void BaseNavigator::update()
   std_msgs::UInt8 state_msg;
   state_msg.data = getNaviState();
   if(force_landing_flag_) state_msg.data = FORCE_LANDING_STATE;
-  else if(low_voltage_flag_) state_msg.data = LOW_BATTERY_STATE;
+  else
+    {
+      std::lock_guard<std::mutex> voltage_lock(voltage_mutex_);
+      if(low_voltage_flag_) state_msg.data = LOW_BATTERY_STATE;
+    }
   flight_state_pub_.publish(state_msg);
 }
 
@@ -1170,7 +1197,12 @@ void BaseNavigator::rosParamInit()
   getParam<std::string>(nh, "teleop_local_frame", teleop_local_frame_, std::string("root"));
 
   ros::NodeHandle bat_nh(nh_, "bat_info");
+  getParam<double>(bat_nh, "voltage_timeout", voltage_timeout_, 0.0);
   getParam<int>(bat_nh, "bat_cell", bat_cell_, 0); // Lipo battery cell
+  getParam<double>(bat_nh, "voltage_0p", voltage_0p_, VOLTAGE_0P);
+  getParam<double>(bat_nh, "max_voltage_ratio", max_voltage_ratio_, 1.05);
+  if (!(voltage_0p_ > 0 && voltage_0p_ < VOLTAGE_10P))
+    throw std::invalid_argument("bat_info/voltage_0p must be positive and below the 10% cell voltage");
   getParam<double>(bat_nh, "low_voltage_thre", low_voltage_thre_, 0.1); // Lipo battery cell
   getParam<double>(bat_nh, "high_voltage_cell_thre", high_voltage_cell_thre_, 1.0);
   getParam<double>(bat_nh, "bat_resistance", bat_resistance_, 0.0); //Battery internal resistance

@@ -4,3 +4,5 @@ float32 min_thrust # if min_thrust > 0, then the min_pwm is recalculated with mi
 float32 force_landing_thrust
 uint8 pwm_conversion_mode
 spinal/MotorInfo[] motor_info
+float32 min_voltage # pack voltage at 0% charge [V]
+float32 max_voltage_ratio # upper compensation limit relative to the selected reference

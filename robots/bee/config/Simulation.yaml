@@ -1,5 +1,8 @@
 # overwrite parameter for simulation
 
+bat_info:
+  voltage_timeout: 0.0  # No battery telemetry in pure simulation
+
 sensor_plugin:
   mocap:
     ground_truth_sub_name: ground_truth

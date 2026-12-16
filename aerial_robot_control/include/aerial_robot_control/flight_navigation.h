@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mutex>
+
 #include <aerial_robot_estimation/sensor/base_plugin.h>
 #include <aerial_robot_estimation/sensor/gps.h>
 #include <aerial_robot_estimation/state_estimation.h>
@@ -155,7 +157,9 @@ namespace aerial_robot_navigation
     static constexpr float VOLTAGE_30P =  3.791;
     static constexpr float VOLTAGE_20P =  3.747;
     static constexpr float VOLTAGE_10P =  3.683;
-    static constexpr float VOLTAGE_0P =  3.209;
+    static constexpr double VOLTAGE_0P = 3.209;
+    float getEmptyBatteryVoltage() const { return bat_cell_ * voltage_0p_; }
+    float getMaxVoltageRatio() const { return max_voltage_ratio_; }
     float pre_battery_percentage_;
     
 
@@ -348,11 +352,31 @@ namespace aerial_robot_navigation
     std::shared_ptr<agi::MinJerkTrajectory> traj_generator_ptr_;
 
     /* battery info */
+    std::mutex voltage_mutex_;
+    bool voltage_invalid_ = true;
+    ros::SteadyTime last_valid_voltage_time_;
+    double voltage_timeout_ = 0.0;
+
+    // Call both voltage checks with voltage_mutex_ held.
+    bool voltageTimedOut() const
+    {
+      return voltage_timeout_ > 0 &&
+             (last_valid_voltage_time_.isZero() ||
+              (ros::SteadyTime::now() - last_valid_voltage_time_).toSec() >= voltage_timeout_);
+    }
+
+    bool voltageUnavailable() const
+    {
+      return voltage_timeout_ > 0 && (voltage_invalid_ || voltageTimedOut());
+    }
+
     double low_voltage_thre_;
     bool low_voltage_flag_;
     double high_voltage_cell_thre_;
     bool high_voltage_flag_;
-    int bat_cell_;
+    int bat_cell_ = 0;
+    double voltage_0p_ = VOLTAGE_0P;
+    double max_voltage_ratio_ = 0;
     double bat_resistance_;
     double bat_resistance_voltage_rate_;
     double hovering_current_;
@@ -400,6 +424,14 @@ namespace aerial_robot_navigation
 
       if(getNaviState() == ARM_ON_STATE)
         {
+          std::unique_lock<std::mutex> voltage_lock(voltage_mutex_);
+          const bool blocked = voltage_timeout_ > 0 && (voltageUnavailable() || low_voltage_flag_ || high_voltage_flag_);
+          voltage_lock.unlock();
+          if (blocked)
+            {
+              ROS_WARN_THROTTLE(1, "Takeoff blocked by battery check");
+              return;
+            }
           setNaviState(TAKEOFF_STATE);
           ROS_INFO("Takeoff state");
         }

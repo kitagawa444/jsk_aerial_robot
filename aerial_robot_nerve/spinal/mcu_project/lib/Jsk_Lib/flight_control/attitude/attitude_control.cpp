@@ -10,6 +10,7 @@
 #endif
 
 #include "flight_control/attitude/attitude_control.h"
+#include <cmath>
 
 #ifdef SIMULATION
 #include <sensor_msgs/JointState.h>
@@ -245,6 +246,9 @@ void AttitudeController::pwmsControl(void)
 
       if (dshot_->is_telemetry_)
         {
+          const bool fresh = dshot_->telemetryFresh();
+          if (!fresh) bat_->update(0);
+
           if (dshot_->esc_reader_.is_update_all_msg_)
             {
               esc_telem_msg_.stamp = nh_->now();
@@ -256,7 +260,7 @@ void AttitudeController::pwmsControl(void)
 
               float voltage_ave = (float)(dshot_->esc_reader_.esc_msg_1_.voltage + dshot_->esc_reader_.esc_msg_2_.voltage +
                                           dshot_->esc_reader_.esc_msg_3_.voltage + dshot_->esc_reader_.esc_msg_4_.voltage) / 400.0;
-              if (dshot_->telemetryFresh()) bat_->update(voltage_ave);
+              if (fresh) bat_->update(voltage_ave);
 
               dshot_->esc_reader_.is_update_all_msg_ = false;
             }
@@ -575,6 +579,8 @@ void AttitudeController::pwmInfoCallback( const spinal::PwmInfo &info_msg)
 
   force_landing_thrust_ = info_msg.force_landing_thrust;
 
+  min_voltage_ = info_msg.min_voltage;
+  max_voltage_ratio_ = info_msg.max_voltage_ratio;
   min_duty_ = info_msg.min_pwm;
   max_duty_ = info_msg.max_pwm;
   pwm_conversion_mode_ = info_msg.pwm_conversion_mode;
@@ -975,38 +981,52 @@ void AttitudeController::pwmConversion()
 #endif
 
       /* find the best reference voltage */
+      uint8_t closest = 0;
       float min_voltage_diff = 1e6;
       for(int i = 0; i < motor_info_.size(); i++)
         {
           float voltage_diff = fabs(voltage - motor_info_[i].voltage);
           if(min_voltage_diff > voltage_diff)
             {
-              motor_ref_index_ = i;
+              closest = i;
               min_voltage_diff = voltage_diff;
             }
         }
 
-      switch(pwm_conversion_mode_)
+      // Keep the previous conversion if the reading is missing or too far from the calibration.
+      const float ref_voltage = motor_info_[closest].voltage;
+      if (std::isfinite(voltage) && std::isfinite(ref_voltage) && ref_voltage > 0 &&
+          min_voltage_ > 0 && voltage >= min_voltage_ &&
+          std::isfinite(max_voltage_ratio_) && max_voltage_ratio_ >= 1 && voltage <= max_voltage_ratio_ * ref_voltage)
         {
-        case spinal::MotorInfo::SQRT_MODE:
-          {
-            /* pwm = F_inv[(V_ref / V)^2 f] */
-            v_factor_ = (motor_info_[motor_ref_index_].voltage / voltage) *  (motor_info_[motor_ref_index_].voltage / voltage) ;
-            break;
-          }
-        case spinal::MotorInfo::POLYNOMINAL_MODE:
-          {
-            /* pwm = F_inv[(V_ref / V)^1.5 f] */
-            v_factor_ = motor_info_[motor_ref_index_].voltage / voltage * ap::inv_sqrt(voltage / motor_info_[motor_ref_index_].voltage);
-            break;
-          }
-        default:
-          {
-            break;
-          }
-        }
+          motor_ref_index_ = closest;
+          switch(pwm_conversion_mode_)
+            {
+            case spinal::MotorInfo::SQRT_MODE:
+              {
+                /* pwm = F_inv[(V_ref / V)^2 f] */
+                v_factor_ = (motor_info_[motor_ref_index_].voltage / voltage) *  (motor_info_[motor_ref_index_].voltage / voltage) ;
+                break;
+              }
+            case spinal::MotorInfo::POLYNOMINAL_MODE:
+              {
+                /* pwm = F_inv[(V_ref / V)^1.5 f] */
+                v_factor_ = motor_info_[motor_ref_index_].voltage / voltage * ap::inv_sqrt(voltage / motor_info_[motor_ref_index_].voltage);
+                break;
+              }
+            default:
+              {
+                break;
+              }
+            }
 
-      if(min_thrust_> 0) min_duty_ = convert(min_thrust_);
+          if (min_thrust_ > 0)
+            {
+              const float min_duty = convert(min_thrust_);
+              if (std::isfinite(min_duty) && min_duty >= IDLE_DUTY && min_duty < max_duty_)
+                min_duty_ = min_duty;
+            }
+        }
 
       voltage_update_last_time_ = HAL_GetTick();
     }

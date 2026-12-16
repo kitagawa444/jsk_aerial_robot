@@ -144,6 +144,8 @@ namespace aerial_robot_control
           spinal::PwmInfo motor_info_msg;
           motor_info_msg.max_pwm = max_pwm_;
           motor_info_msg.min_pwm = min_pwm_;
+          motor_info_msg.min_voltage = navigator_->getEmptyBatteryVoltage();
+          motor_info_msg.max_voltage_ratio = navigator_->getMaxVoltageRatio();
           motor_info_msg.min_thrust = min_thrust_;
           motor_info_msg.force_landing_thrust = force_landing_thrust_;
           motor_info_msg.pwm_conversion_mode = pwm_conversion_mode_;
