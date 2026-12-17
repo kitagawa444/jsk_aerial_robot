@@ -51,6 +51,11 @@ const int SPIN_UNAVAILABLE = -3;
   {
     typedef NodeHandle_<STM32Hardware, MAX_SUBSCRIBERS, MAX_PUBLISHERS, INPUT_SIZE, OUTPUT_SIZE> parent;
 
+#if SUPPORT_RTOS && configUSE_RECURSIVE_MUTEXES
+    StaticSemaphore_t publish_mutex_storage_;
+    SemaphoreHandle_t publish_mutex_ = nullptr;
+#endif
+
   public:
 
     NodeHandleStm_(): parent::NodeHandle_()
@@ -64,6 +69,9 @@ const int SPIN_UNAVAILABLE = -3;
                   osSemaphoreId* semaphore){
       parent::initNode();
       parent::hardware_.init(port, mutex, semaphore);
+#if configUSE_RECURSIVE_MUTEXES
+      publish_mutex_ = xSemaphoreCreateRecursiveMutexStatic(&publish_mutex_storage_);
+#endif
     };
 #endif
 
@@ -73,6 +81,20 @@ const int SPIN_UNAVAILABLE = -3;
     {
       parent::initNode();
       parent::hardware_.init(dst_addr, src_port, dst_port);
+#if SUPPORT_RTOS && configUSE_RECURSIVE_MUTEXES
+      publish_mutex_ = xSemaphoreCreateRecursiveMutexStatic(&publish_mutex_storage_);
+#endif
+    }
+#endif
+
+#if SUPPORT_RTOS && configUSE_RECURSIVE_MUTEXES
+    int publish(int id, const Msg* msg) override
+    {
+      if (!publish_mutex_ || __get_IPSR() != 0U) return -1;
+      if (xSemaphoreTakeRecursive(publish_mutex_, portMAX_DELAY) != pdTRUE) return -1;
+      const int result = parent::publish(id, msg);
+      xSemaphoreGiveRecursive(publish_mutex_);
+      return result;
     }
 #endif
 
